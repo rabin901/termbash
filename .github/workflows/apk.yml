@@ -15,9 +15,13 @@ jobs:
       - name: Build
         working-directory: project
         run: |
-          keytool -genkeypair -keystore debug.keystore -storepass android -keypass android \
-            -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 \
-            -dname "CN=Android Debug,O=Android,C=US"
+          # Keystore zip me hai to wahi use hoga (signature same rahega).
+          # Nahi hai to ek baar banegi.
+          if [ ! -f debug.keystore ]; then
+            keytool -genkeypair -keystore debug.keystore -storepass android -keypass android \
+              -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
           chmod +x gradlew
           ./gradlew assembleDebug --stacktrace
       - uses: actions/upload-artifact@v4
