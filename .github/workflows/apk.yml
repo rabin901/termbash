@@ -17,26 +17,59 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Unzip project
+      - name: Find and unzip project archive
+        shell: bash
         run: |
           set -euo pipefail
-          unzip -o -q termbash-proot-with-keystore.zip -d project
+          echo "Repository files:"
+          ls -lah
 
-      - name: Restore permanent debug keystore
+          ZIP_PATH=""
+          for candidate in \
+            "termbash-proot-with-keystore.zip" \
+            "termbash-proot.zip"; do
+            if [[ -f "$candidate" ]]; then
+              ZIP_PATH="$candidate"
+              break
+            fi
+          done
+
+          if [[ -z "$ZIP_PATH" ]]; then
+            echo "ERROR: Project ZIP not found in repository root."
+            echo "Upload termbash-proot-with-keystore.zip to the same folder as this workflow."
+            echo "ZIP files found:"
+            find . -maxdepth 3 -type f -iname '*.zip' -print
+            exit 1
+          fi
+
+          echo "Using project archive: $ZIP_PATH"
+          mkdir -p project
+          unzip -o -q "$ZIP_PATH" -d project
+
+      - name: Restore and verify permanent debug keystore
+        shell: bash
         working-directory: project
         run: |
           set -euo pipefail
-          test -f debug.keystore || { echo 'debug.keystore missing from project ZIP'; exit 1; }
+          if [[ ! -f debug.keystore ]]; then
+            echo "ERROR: debug.keystore is missing inside the project ZIP."
+            echo "Use termbash-proot-with-keystore.zip, not the older termbash-proot.zip."
+            exit 1
+          fi
+
           mkdir -p "$HOME/.android"
-          cp debug.keystore "$HOME/.android/debug.keystore"
-          chmod 600 "$HOME/.android/debug.keystore"
-          keytool -list -keystore "$HOME/.android/debug.keystore" \
-            -storepass android -alias androiddebugkey >/dev/null
-          echo 'Permanent debug keystore restored and verified.'
+          install -m 600 debug.keystore "$HOME/.android/debug.keystore"
+          keytool -list \
+            -keystore "$HOME/.android/debug.keystore" \
+            -storepass android \
+            -alias androiddebugkey >/dev/null
+          echo "Permanent debug keystore restored and verified."
 
       - name: Build signed debug APK
+        shell: bash
         working-directory: project
         run: |
+          set -euo pipefail
           chmod +x gradlew
           ./gradlew assembleDebug --stacktrace
 
