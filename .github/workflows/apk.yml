@@ -17,24 +17,22 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Restore permanent debug keystore
-        env:
-          KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+      - name: Unzip project
         run: |
           set -euo pipefail
-          if [ -z "$KEYSTORE_BASE64" ]; then
-            echo "Missing GitHub Actions secret: DEBUG_KEYSTORE_BASE64"
-            exit 1
-          fi
+          unzip -o -q termbash-proot-with-keystore.zip -d project
+
+      - name: Restore permanent debug keystore
+        working-directory: project
+        run: |
+          set -euo pipefail
+          test -f debug.keystore || { echo 'debug.keystore missing from project ZIP'; exit 1; }
           mkdir -p "$HOME/.android"
-          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$HOME/.android/debug.keystore"
+          cp debug.keystore "$HOME/.android/debug.keystore"
           chmod 600 "$HOME/.android/debug.keystore"
           keytool -list -keystore "$HOME/.android/debug.keystore" \
             -storepass android -alias androiddebugkey >/dev/null
-          echo "Permanent keystore restored and verified."
-
-      - name: Unzip project
-        run: unzip -o -q termbash-proot.zip -d project
+          echo 'Permanent debug keystore restored and verified.'
 
       - name: Build signed debug APK
         working-directory: project
